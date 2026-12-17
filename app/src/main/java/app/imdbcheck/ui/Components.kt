@@ -117,6 +117,31 @@ fun KindChip(kind: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** FSK-Kennzeichen in den offiziellen Farben. „“ = keine Angabe (nur auf der Detailseite gezeigt). */
+@Composable
+fun FskBadge(fsk: String?, modifier: Modifier = Modifier, big: Boolean = false) {
+    if (fsk == null) return
+    val (bg, fg) = when (fsk) {
+        "0" -> Color.White to Color(0xFF111111)
+        "6" -> Color(0xFFFFE500) to Color(0xFF111111)
+        "12" -> Color(0xFF00A651) to Color.White
+        "16" -> Color(0xFF0095DA) to Color.White
+        "18" -> Color(0xFFE2001A) to Color.White
+        else -> Cine.PanelHigh to Cine.TextDim
+    }
+    Text(
+        if (fsk.isEmpty()) "FSK ?" else "FSK $fsk",
+        color = fg,
+        fontSize = if (big) 12.sp else 11.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bg)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
 @Composable
 fun Panel(modifier: Modifier = Modifier, padding: Dp = 14.dp, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(16.dp)

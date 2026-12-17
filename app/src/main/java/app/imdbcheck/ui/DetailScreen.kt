@@ -99,6 +99,7 @@ fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit, onOpen: (Screen) -
             infoError = "IMDb-Daten konnten nicht geladen werden: ${e.message ?: "Netzwerkfehler"}"
         }
     }
+    LaunchedEffect(id, reload) { Repo.requestFsk(listOf(id), force = reload > 0) }
     LaunchedEffect(id, isSeries, reload) {
         if (!isSeries) return@LaunchedEffect
         show = runCatching { Repo.showStatus(id, force = reload > 0) }.getOrNull()
@@ -159,6 +160,7 @@ fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit, onOpen: (Screen) -
                     info?.originalTitle?.let { Text(it, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         KindChip(kind)
+                        Repo.fsk[id]?.let { Spacer(Modifier.width(6.dp)); FskBadge(it, big = true) }
                         val y = info?.yearText ?: seed?.yearText
                         val rt = info?.runtimeMin?.takeIf { it > 0 }?.let { " · ${it} Min." } ?: ""
                         if (y != null || rt.isNotEmpty()) {

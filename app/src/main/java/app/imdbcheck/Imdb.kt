@@ -42,13 +42,13 @@ object Imdb {
 
     private val ENDPOINTS = listOf("https://api.graphql.imdb.com/", "https://caching.graphql.imdb.com/")
 
-    private fun headers(): Map<String, String> {
+    private fun headers(forceGerman: Boolean = false): Map<String, String> {
         val h = mutableMapOf(
             "Origin" to "https://www.imdb.com",
             "Referer" to "https://www.imdb.com/",
             "x-imdb-client-name" to "imdb-web-next-localized",
         )
-        if (Settings.germanTitles) {
+        if (forceGerman || Settings.germanTitles) {
             h["x-imdb-user-country"] = "DE"
             h["x-imdb-user-language"] = "de-DE"
         }
@@ -56,12 +56,16 @@ object Imdb {
     }
 
     /** Führt eine Abfrage aus und liefert `data` – probiert beide Endpunkte. */
-    private fun gql(query: String, valid: (JSONObject) -> Boolean = { it.obj("title") != null }): JSONObject {
+    private fun gql(
+        query: String,
+        forceGerman: Boolean = false,
+        valid: (JSONObject) -> Boolean = { it.obj("title") != null },
+    ): JSONObject {
         val body = JSONObject().put("query", query).toString()
         var last: Exception? = null
         for (ep in ENDPOINTS) {
             try {
-                val res = JSONObject(Http.postJson(ep, body, headers()))
+                val res = JSONObject(Http.postJson(ep, body, headers(forceGerman)))
                 val data = res.obj("data")
                 val errors = res.arr("errors")
                 if (data != null && valid(data)) return data
@@ -219,6 +223,69 @@ object Imdb {
             genres = genres,
             runtimeMin = t.obj("runtime")?.optIntOrNull("seconds")?.let { it / 60 },
         )
+    }
+
+    // ---------- FSK ----------
+
+    /** Abfrage-Varianten, falls IMDb das Schema ändert (die erste funktionierende wird gemerkt). */
+    private val FSK_FIELDS = listOf(
+        "certificates(first: 100) { edges { node { rating country { id } attributes { text } } } }",
+        "certificates(first: 100) { edges { node { rating country { id } } } }",
+        "certificate { rating country { id } }",
+    )
+    @Volatile private var fskVariant = 0
+
+    /**
+     * Deutsche Altersfreigabe (FSK) für mehrere Titel in einer Abfrage.
+     * Wert null = IMDb kennt keine deutsche Freigabe.
+     */
+    fun fsk(ids: List<String>): Map<String, String?> {
+        if (ids.isEmpty()) return emptyMap()
+        var last: Exception? = null
+        for (v in fskVariant until FSK_FIELDS.size) {
+            val q = ids.mapIndexed { i, id -> """t$i: title(id: "$id") { ${FSK_FIELDS[v]} }""" }
+                .joinToString(" ", prefix = "{ ", postfix = " }")
+            try {
+                val data = gql(q, forceGerman = true) { d -> ids.indices.any { d.has("t$it") } }
+                fskVariant = v
+                return ids.mapIndexed { i, id -> id to data.obj("t$i")?.let(::pickFsk) }.toMap()
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw last ?: IOException("FSK nicht verfügbar")
+    }
+
+    private class Cert(val fsk: String, val attrs: String)
+
+    private fun pickFsk(t: JSONObject): String? {
+        val certs = mutableListOf<Cert>()
+        fun add(n: JSONObject) {
+            if (n.obj("country")?.optStr("id") != "DE") return
+            val f = normFsk(n.optStr("rating")) ?: return
+            val attrs = buildString {
+                n.arr("attributes")?.forEachObj { a -> append(a.optString("text")).append(' ') }
+            }.lowercase()
+            certs += Cert(f, attrs)
+        }
+        t.obj("certificates")?.arr("edges")?.forEachObj { e -> e.obj("node")?.let(::add) }
+        t.obj("certificate")?.let(::add)
+        if (certs.isEmpty()) return null
+        // 1) neueste Neuprüfung, 2) Eintrag ohne Zusatz (z. B. nicht „DVD“ oder „gekürzt“), 3) erster Eintrag
+        val year = Regex("(19|20)\\d\\d")
+        certs.filter { "re-rat" in it.attrs }
+            .maxByOrNull { c -> year.findAll(c.attrs).maxOfOrNull { it.value.toInt() } ?: 0 }
+            ?.let { return it.fsk }
+        return (certs.firstOrNull { it.attrs.isBlank() } ?: certs.first()).fsk
+    }
+
+    /** „12“, „FSK 12“, „o.Al.“, „BPjM Restricted“ … → 0 / 6 / 12 / 16 / 18 */
+    fun normFsk(rating: String?): String? {
+        val s = rating?.trim()?.lowercase() ?: return null
+        if (s.startsWith("o.al") || s.startsWith("ohne")) return "0"
+        if ("bpjm" in s || "spio" in s || "jk" == s) return "18"
+        val n = Regex("\\d+").find(s)?.value?.toIntOrNull() ?: return null
+        return n.toString().takeIf { it in setOf("0", "6", "12", "16", "18") }
     }
 
     // ---------- Episoden ----------

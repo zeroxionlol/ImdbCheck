@@ -3,12 +3,14 @@ package app.imdbcheck
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -92,6 +94,58 @@ object Repo {
         }
     }
 
+    // ---------- FSK ----------
+    private lateinit var fskFile: File
+
+    /** id → FSK („0“, „6“, „12“, „16“, „18“) oder „“ = keine deutsche Freigabe bekannt. */
+    val fsk = mutableStateMapOf<String, String>()
+    private val fskChecked = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val fskLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun fskOf(id: String): String? = fsk[id]?.ifEmpty { null }
+
+    /** Lädt fehlende FSK-Angaben im Hintergrund nach (gefundene alle 90 Tage, fehlende alle 7 Tage neu). */
+    fun requestFsk(ids: List<String>, force: Boolean = false) {
+        if (ids.isEmpty()) return
+        appScope.launch { runCatching { ensureFsk(ids, force) } }
+    }
+
+    private suspend fun ensureFsk(ids: List<String>, force: Boolean) {
+        val now = System.currentTimeMillis()
+        val need = ids.distinct().filter { id ->
+            val checked = fskChecked[id]
+            val maxAge = if (fsk[id].isNullOrEmpty()) 7 * 24 * 3600_000L else 90 * 24 * 3600_000L
+            (force || checked == null || now - checked > maxAge) && fskLoading.add(id)
+        }
+        if (need.isEmpty()) return
+        try {
+            for (chunk in need.chunked(20)) {
+                val res = try {
+                    withContext(Dispatchers.IO) { Imdb.fsk(chunk) }
+                } catch (_: Exception) {
+                    break // später erneut versuchen
+                }
+                val t = System.currentTimeMillis()
+                res.forEach { (id, f) -> fsk[id] = f ?: ""; fskChecked[id] = t }
+            }
+            saveFsk()
+        } finally {
+            fskLoading.removeAll(need.toSet())
+        }
+    }
+
+    private suspend fun saveFsk() {
+        val o = JSONObject()
+        fsk.toMap().forEach { (id, f) -> o.put(id, JSONObject().put("f", f).put("t", fskChecked[id] ?: 0L)) }
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val tmp = File(fskFile.parentFile, "fsk.json.tmp")
+                tmp.writeText(o.toString())
+                tmp.renameTo(fskFile)
+            }
+        }
+    }
+
     fun init(ctx: Context) {
         Settings.init(ctx)
         topFile = File(ctx.filesDir, "top50.json")
@@ -100,6 +154,15 @@ object Repo {
             val arr = o.getJSONArray("items")
             top = (0 until arr.length()).map { topFromJson(arr.getJSONObject(it)) }
             topUpdated = o.optLong("updated")
+        }
+        fskFile = File(ctx.filesDir, "fsk.json")
+        runCatching {
+            val o = JSONObject(fskFile.readText())
+            o.keys().forEach { id ->
+                val e = o.optJSONObject(id) ?: return@forEach
+                fsk[id] = e.optString("f", "")
+                fskChecked[id] = e.optLong("t")
+            }
         }
         file = File(ctx.filesDir, "list.json")
         runCatching {

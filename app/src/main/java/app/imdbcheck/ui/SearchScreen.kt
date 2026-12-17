@@ -81,6 +81,7 @@ fun SearchScreen(state: SearchState, onOpen: (Screen) -> Unit) {
             state.loading = false
         }
     }
+    LaunchedEffect(state.results) { Repo.requestFsk(state.results.map { it.id }) }
     LaunchedEffect(Unit) {
         if (!state.autoFocused && state.query.isEmpty()) {
             state.autoFocused = true
@@ -172,6 +173,7 @@ fun SearchScreen(state: SearchState, onOpen: (Screen) -> Unit) {
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             KindChip(s.kind)
+                            Repo.fskOf(s.id)?.let { Spacer(Modifier.width(6.dp)); FskBadge(it) }
                             s.yearText?.let {
                                 Spacer(Modifier.width(8.dp))
                                 Text(it, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall)

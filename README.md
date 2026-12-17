@@ -14,11 +14,12 @@ Eigene App im Stil von seriesgraph.com: Filme und Serien suchen, IMDb-Wertungen 
 - Meine Liste: IMDb-Wertung, Filter (Filme/Serien), Sortierung, „Gesehen“-Haken, automatische Aktualisierung alle 12 Stunden
 - Top 50: die bestbewerteten Serien auf IMDb
 - Kategorien (z. B. Anime), Gesehen-Filter, nächste Folge laufender Serien (TVmaze)
+- FSK-Freigabe (Deutschland) bei jedem Film und jeder Serie – in Suche, Top 50, Liste und Detailseite
 - Datensicherung als JSON (Export/Import)
 
 ## Datenquellen
 - IMDb-Suchvorschläge (`v3.sg.media-imdb.com`)
-- IMDb-GraphQL (`api.graphql.imdb.com`) für Wertungen und Episoden
+- IMDb-GraphQL (`api.graphql.imdb.com`) für Wertungen, Episoden und FSK-Freigaben
 - optional OMDb (eigener kostenloser Key in den Einstellungen) als Ersatzquelle
 
 ## Build

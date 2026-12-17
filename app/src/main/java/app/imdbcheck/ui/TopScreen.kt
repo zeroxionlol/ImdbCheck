@@ -69,6 +69,7 @@ private fun loadTop(force: Boolean) {
 fun TopScreen(onOpen: (Screen) -> Unit) {
     LaunchedEffect(Unit) { loadTop(force = false) }
     val top = Repo.top
+    LaunchedEffect(top) { Repo.requestFsk(top.map { it.id }) }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -127,6 +128,7 @@ fun TopScreen(onOpen: (Screen) -> Unit) {
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             KindChip(t.kind)
+                            Repo.fskOf(t.id)?.let { Spacer(Modifier.width(6.dp)); FskBadge(it) }
                             t.yearText?.let {
                                 Spacer(Modifier.width(8.dp))
                                 Text(it, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall)

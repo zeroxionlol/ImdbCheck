@@ -119,6 +119,8 @@ fun ListScreen(onOpen: (Screen) -> Unit, onSearch: () -> Unit) {
     }
 
     val all = Repo.items
+    val allIds = remember(all) { all.map { it.id } }
+    LaunchedEffect(allIds) { Repo.requestFsk(allIds) }
     val cat = ListUi.category?.takeIf { it in Repo.categories }
     val type = ListUi.type
     val watched = ListUi.watched
@@ -305,6 +307,7 @@ private fun ListRow(item: ListItem, onClick: () -> Unit, onLongClick: () -> Unit
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 KindChip(item.kind)
+                Repo.fskOf(item.id)?.let { Spacer(Modifier.width(6.dp)); FskBadge(it) }
                 item.yearText?.let {
                     Spacer(Modifier.width(8.dp))
                     Text(it, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 1)
