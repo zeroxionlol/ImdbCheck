@@ -6,9 +6,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -146,6 +149,87 @@ object Repo {
         }
     }
 
+    // ---------- Streaming-Anbieter ----------
+    private lateinit var streamFile: File
+
+    /** id → Anbieter in Deutschland; leere Liste = derzeit keiner bekannt, kein Eintrag = noch nicht geladen. */
+    val streams = mutableStateMapOf<String, List<StreamOffer>>()
+
+    // Alles Folgende wird nur im Main-Thread angefasst
+    private val streamChecked = HashMap<String, Long>()
+    private val streamJobs = HashMap<String, Deferred<Unit>>()
+    private var streamDirty = false
+    private var streamSaving = false
+
+    /** Angebote wechseln oft, deshalb nach 3 Tagen neu laden. */
+    private fun streamsFresh(id: String): Boolean =
+        id in streams && System.currentTimeMillis() - (streamChecked[id] ?: 0L) < 3 * 24 * 3600_000L
+
+    /** Lädt die Anbieter eines Titels (läuft weiter, auch wenn der Bildschirm gewechselt wird). */
+    suspend fun loadStream(q: StreamQuery, force: Boolean = false) {
+        if (!force && streamsFresh(q.id)) return
+        streamJobs.getOrPut(q.id) {
+            appScope.async {
+                try {
+                    val offers = withContext(Dispatchers.IO) { JustWatch.offers(q) }
+                    streams[q.id] = offers
+                    streamChecked[q.id] = System.currentTimeMillis()
+                    saveStreams()
+                } finally {
+                    streamJobs.remove(q.id)
+                }
+            }
+        }.await()
+    }
+
+    /** Lädt fehlende Anbieter nacheinander nach; gibt nach mehreren Fehlern in Folge auf. */
+    suspend fun loadStreams(queries: List<StreamQuery>) {
+        var failed = 0
+        for (q in queries) {
+            if (streamsFresh(q.id)) continue
+            try {
+                loadStream(q)
+                failed = 0
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (++failed >= 3) return // später erneut versuchen
+            }
+            delay(100)
+        }
+    }
+
+    /** Speichert gebündelt, damit beim Nachladen vieler Titel nicht jedes Mal geschrieben wird. */
+    private fun saveStreams() {
+        streamDirty = true
+        if (streamSaving) return
+        streamSaving = true
+        appScope.launch {
+            try {
+                while (streamDirty) {
+                    delay(2000)
+                    streamDirty = false
+                    val snapshot = streams.toMap()
+                    val times = HashMap(streamChecked)
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            val o = JSONObject()
+                            snapshot.forEach { (id, l) ->
+                                val arr = JSONArray(); l.forEach { arr.put(it.toJson()) }
+                                o.put(id, JSONObject().put("o", arr).put("t", times[id] ?: 0L))
+                            }
+                            val tmp = File(streamFile.parentFile, "streams.json.tmp")
+                            tmp.writeText(o.toString())
+                            tmp.renameTo(streamFile)
+                        }
+                    }
+                }
+            } finally {
+                streamSaving = false
+            }
+        }
+    }
+
     fun init(ctx: Context) {
         Settings.init(ctx)
         topFile = File(ctx.filesDir, "top50.json")
@@ -162,6 +246,15 @@ object Repo {
                 val e = o.optJSONObject(id) ?: return@forEach
                 fsk[id] = e.optString("f", "")
                 fskChecked[id] = e.optLong("t")
+            }
+        }
+        streamFile = File(ctx.filesDir, "streams.json")
+        runCatching {
+            val o = JSONObject(streamFile.readText())
+            o.keys().forEach { id ->
+                val e = o.optJSONObject(id) ?: return@forEach
+                streams[id] = StreamOffer.listFromJson(e.optJSONArray("o"))
+                streamChecked[id] = e.optLong("t")
             }
         }
         file = File(ctx.filesDir, "list.json")

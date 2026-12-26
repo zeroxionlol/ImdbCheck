@@ -161,7 +161,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     "Die Liste aktualisiert sich automatisch, wenn die letzte Aktualisierung älter als 12 Stunden ist.",
                     color = Cine.TextDim, style = MaterialTheme.typography.bodySmall,
                 )
-                Text("Daten: IMDb · Version ${BuildConfig.VERSION_NAME}", color = Cine.TextDim, style = MaterialTheme.typography.bodySmall)
+                Text("Daten: IMDb, TVmaze, JustWatch · Version ${BuildConfig.VERSION_NAME}", color = Cine.TextDim, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

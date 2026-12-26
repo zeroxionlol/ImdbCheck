@@ -15,11 +15,13 @@ Eigene App im Stil von seriesgraph.com: Filme und Serien suchen, IMDb-Wertungen 
 - Top 50: die bestbewerteten Serien auf IMDb
 - Kategorien (z. B. Anime), Gesehen-Filter, nächste Folge laufender Serien (TVmaze)
 - FSK-Freigabe (Deutschland) bei jedem Film und jeder Serie – in Suche, Top 50, Liste und Detailseite
+- Streaming-Anbieter (Deutschland) bei jedem Film und jeder Serie: in den Listen die Dienste im Abo oder kostenlos, auf der Detailseite zusätzlich Leihen/Kaufen mit Link zum Anbieter
 - Datensicherung als JSON (Export/Import)
 
 ## Datenquellen
 - IMDb-Suchvorschläge (`v3.sg.media-imdb.com`)
 - IMDb-GraphQL (`api.graphql.imdb.com`) für Wertungen, Episoden und FSK-Freigaben
+- JustWatch (`apis.justwatch.com`, inoffiziell, ohne Key) für Streaming-Anbieter, Zuordnung über die IMDb-ID
 - optional OMDb (eigener kostenloser Key in den Einstellungen) als Ersatzquelle
 
 ## Build

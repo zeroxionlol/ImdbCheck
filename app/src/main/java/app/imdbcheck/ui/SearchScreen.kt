@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import app.imdbcheck.Repo
 import app.imdbcheck.Screen
 import app.imdbcheck.Seed
+import app.imdbcheck.StreamQuery
 import app.imdbcheck.Suggestion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,6 +83,10 @@ fun SearchScreen(state: SearchState, onOpen: (Screen) -> Unit) {
         }
     }
     LaunchedEffect(state.results) { Repo.requestFsk(state.results.map { it.id }) }
+    LaunchedEffect(state.results) {
+        delay(500) // beim Weitertippen nicht für jeden Zwischenstand nachladen
+        Repo.loadStreams(state.results.map { StreamQuery(it.id, listOf(it.title), it.year, it.isSeries) })
+    }
     LaunchedEffect(Unit) {
         if (!state.autoFocused && state.query.isEmpty()) {
             state.autoFocused = true
@@ -185,6 +190,7 @@ fun SearchScreen(state: SearchState, onOpen: (Screen) -> Unit) {
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        StreamLine(Repo.streams[s.id])
                     }
                     IconButton(
                         onClick = {

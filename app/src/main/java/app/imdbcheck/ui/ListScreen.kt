@@ -63,6 +63,7 @@ import app.imdbcheck.Screen
 import app.imdbcheck.Seed
 import app.imdbcheck.Settings
 import app.imdbcheck.ShowStatus
+import app.imdbcheck.StreamQuery
 import app.imdbcheck.formatRating
 import app.imdbcheck.formatVotes
 import kotlinx.coroutines.launch
@@ -121,6 +122,9 @@ fun ListScreen(onOpen: (Screen) -> Unit, onSearch: () -> Unit) {
     val all = Repo.items
     val allIds = remember(all) { all.map { it.id } }
     LaunchedEffect(allIds) { Repo.requestFsk(allIds) }
+    LaunchedEffect(allIds) {
+        Repo.loadStreams(all.map { StreamQuery(it.id, listOf(it.title), it.year, it.isSeries) })
+    }
     val cat = ListUi.category?.takeIf { it in Repo.categories }
     val type = ListUi.type
     val watched = ListUi.watched
@@ -328,6 +332,7 @@ private fun ListRow(item: ListItem, onClick: () -> Unit, onLongClick: () -> Unit
             } else if (item.isSeries && item.status != null && item.status != "Running") {
                 Text(ShowStatus(item.status, null).statusText ?: "", color = Cine.TextDim, fontSize = 12.sp)
             }
+            StreamLine(Repo.streams[item.id])
             if (item.categories.isNotEmpty()) {
                 Text(
                     item.categories.joinToString(" · "),

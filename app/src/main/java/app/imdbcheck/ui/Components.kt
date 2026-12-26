@@ -2,10 +2,13 @@ package app.imdbcheck.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,12 +29,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.imdbcheck.Kinds
+import app.imdbcheck.StreamOffer
 import app.imdbcheck.formatRating
 import app.imdbcheck.posterUrl
+import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 
 @Composable
@@ -140,6 +146,82 @@ fun FskBadge(fsk: String?, modifier: Modifier = Modifier, big: Boolean = false) 
             .background(bg)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
+}
+
+@Composable
+private fun ServiceIcon(url: String?, size: Dp) {
+    if (url == null) return
+    AsyncImage(
+        model = url,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(Cine.PanelHigh),
+    )
+}
+
+/** Eine Zeile für die Listen: Dienste, bei denen der Titel ohne Einzelkauf läuft. */
+@Composable
+fun StreamLine(offers: List<StreamOffer>?) {
+    if (offers.isNullOrEmpty()) return
+    val watch = offers.filter { it.type != StreamOffer.Type.RENT }.distinctBy { it.name }
+    val shown = watch.filterNot { it.isChannel }.ifEmpty { watch }
+    if (shown.isEmpty()) {
+        Text("Nur leihen oder kaufen", color = Cine.TextDim, fontSize = 12.sp, maxLines = 1)
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        shown.take(3).forEach { ServiceIcon(it.icon, 18.dp) }
+        Text(
+            shown.joinToString(", ") { it.name },
+            color = Cine.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Alle Anbieter für die Detailseite, nach Abo / kostenlos / leihen gruppiert. null = wird noch geladen. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun StreamPanel(offers: List<StreamOffer>?, error: String?, onOpen: (String) -> Unit) {
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("Hier zu sehen", Modifier.weight(1f))
+            Text("Deutschland · JustWatch", color = Cine.TextDim, style = MaterialTheme.typography.bodySmall)
+        }
+        when {
+            offers == null && error != null -> Text(error, color = Cine.Red, style = MaterialTheme.typography.bodyMedium)
+            offers == null -> Text("Anbieter werden gesucht …", color = Cine.TextDim, style = MaterialTheme.typography.bodyMedium)
+            offers.isEmpty() -> Text(
+                "Derzeit kein Streaming-Anbieter bekannt.",
+                color = Cine.TextDim, style = MaterialTheme.typography.bodyMedium,
+            )
+            else -> StreamOffer.Type.entries.forEach { type ->
+                val group = offers.filter { it.type == type }
+                if (group.isEmpty()) return@forEach
+                Text(
+                    type.label,
+                    color = if (type == StreamOffer.Type.RENT) Cine.TextDim else Cine.Gold,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    group.forEach { o ->
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Cine.PanelHigh)
+                                .clickable(enabled = o.url != null) { o.url?.let(onOpen) }
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ServiceIcon(o.icon, 26.dp)
+                            Text(o.name, color = Cine.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

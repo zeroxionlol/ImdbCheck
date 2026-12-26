@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import app.imdbcheck.Repo
 import app.imdbcheck.Screen
 import app.imdbcheck.Seed
+import app.imdbcheck.StreamQuery
 import app.imdbcheck.formatVotes
 import kotlinx.coroutines.launch
 
@@ -70,6 +71,9 @@ fun TopScreen(onOpen: (Screen) -> Unit) {
     LaunchedEffect(Unit) { loadTop(force = false) }
     val top = Repo.top
     LaunchedEffect(top) { Repo.requestFsk(top.map { it.id }) }
+    LaunchedEffect(top) {
+        Repo.loadStreams(top.map { StreamQuery(it.id, listOfNotNull(it.title, it.originalTitle), it.year, it.isSeries) })
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -135,6 +139,7 @@ fun TopScreen(onOpen: (Screen) -> Unit) {
                             }
                         }
                         Text("${formatVotes(t.votes)} Stimmen", color = Cine.TextDim, style = MaterialTheme.typography.bodySmall)
+                        StreamLine(Repo.streams[t.id])
                     }
                     RatingTile(t.rating, size = 42.dp)
                     IconButton(onClick = {

@@ -65,9 +65,11 @@ import app.imdbcheck.Episode
 import app.imdbcheck.Repo
 import app.imdbcheck.Screen
 import app.imdbcheck.Seed
+import app.imdbcheck.StreamQuery
 import app.imdbcheck.TitleInfo
 import app.imdbcheck.formatRating
 import app.imdbcheck.formatVotes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -86,6 +88,8 @@ fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit, onOpen: (Screen) -
     var show by remember { mutableStateOf<app.imdbcheck.ShowStatus?>(null) }
     var horizontal by remember { mutableStateOf(app.imdbcheck.Settings.heatmapHorizontal) }
 
+    var streamError by remember { mutableStateOf<String?>(null) }
+
     val listItem = Repo.items.firstOrNull { it.id == id }
     val inList = listItem != null
     val kind = info?.kind ?: seed?.kind ?: listItem?.kind ?: "movie"
@@ -100,6 +104,21 @@ fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit, onOpen: (Screen) -
         }
     }
     LaunchedEffect(id, reload) { Repo.requestFsk(listOf(id), force = reload > 0) }
+    LaunchedEffect(id, info != null, infoError != null, reload) {
+        // Erst wenn Titel und Jahr feststehen (oder IMDb nicht antwortet)
+        val i = info
+        if (i == null && infoError == null) return@LaunchedEffect
+        val titles = listOfNotNull(i?.title, i?.originalTitle, seed?.title, listItem?.title).distinct()
+        if (titles.isEmpty()) return@LaunchedEffect
+        streamError = null
+        try {
+            Repo.loadStream(StreamQuery(id, titles, i?.year ?: listItem?.year, isSeries), force = reload > 0)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            streamError = "Anbieter konnten nicht geladen werden: ${e.message ?: "Netzwerkfehler"}"
+        }
+    }
     LaunchedEffect(id, isSeries, reload) {
         if (!isSeries) return@LaunchedEffect
         show = runCatching { Repo.showStatus(id, force = reload > 0) }.getOrNull()
@@ -181,6 +200,11 @@ fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit, onOpen: (Screen) -
             }
 
             infoError?.let { Text(it, color = Cine.Red, style = MaterialTheme.typography.bodyMedium) }
+
+            // ---------- Streaming ----------
+            StreamPanel(Repo.streams[id], streamError) { url ->
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            }
 
             // ---------- Nächste Folge ----------
             if (isSeries) {
