@@ -150,17 +150,12 @@ def liste300():
         log.append((round(time.time()-t),n))
         if n>=N: break
     return log
-adb('logcat','-c')
-for rnd in range(2):
-    for p in order[::-1]: install(p); step(f'Kaltstart {rnd}',cold)
-for p in order[::-1]:
-    install(p); step('Anbieter Top 50',anbieter2)
-    if TAG=='neu': step('Heatmap/offline',heat); step('Zurück',top_and_back); step('Suche',suche); step('Anbieter 300',liste300)
-    step('Speichern',persist)
-    for k in range(2): step('Scrollen',scrolling2)
-    step('Aktualisieren',refresh2)
-o=adb('logcat','-d').stdout; open(f'{out}/logcat.txt','w').write(o); print('Abstürze', o.count('FATAL EXCEPTION'))
-# Update über die alte Version: Liste bleibt?
-TAG='update'
-subprocess.run(['adb','uninstall',PKG],capture_output=True); adb('install',order[0]); seed(now); start(); time.sleep(4)
-print('update',adb('install','-r',order[1]).stdout.strip()); start(); time.sleep(4); print([t for t in texts() if 'Liste (' in t or 'Titel ·' in t]); shot('update')
+def tippen():
+    seed(now); start(); time.sleep(4); tap('Top 50',True); time.sleep(8); tap('Breaking Bad',True); time.sleep(10)
+    sh('input swipe 500 1900 500 500 900'); sh('input swipe 500 1900 500 1300 900'); time.sleep(2)
+    b=[b for t,b in nodes() if t=='Senkrecht'][0]; print('Senkrecht',b)
+    sh(f'input tap 230 {b[3]+210}'); time.sleep(2); shot('tap-heatmap')
+    tap('Waagerecht',True); time.sleep(1); sh(f'input tap 400 {b[3]+130}'); time.sleep(2); shot('tap-waagerecht')
+    tap('Verlauf',True); time.sleep(1); sh(f'input tap 500 {b[3]+200}'); time.sleep(2); shot('tap-verlauf'); 
+    sh('input swipe 500 1900 500 900 900'); time.sleep(1); shot('tap-karte'); return [t for t in texts() if 'S0' in t]
+adb('logcat','-c'); install(order[1]); step('Tippen',tippen); print('Abstürze',adb('logcat','-d').stdout.count('FATAL EXCEPTION'))
