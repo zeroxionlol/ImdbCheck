@@ -5,6 +5,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+/** Antwort mit Fehlerstatus. */
+class HttpException(val code: Int, message: String) : IOException(message)
+
 object Http {
     const val BROWSER_UA =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36"
@@ -38,7 +41,7 @@ object Http {
             val code = c.responseCode
             if (code !in 200..299) {
                 val err = runCatching { c.errorStream?.use { String(it.readBytes()).take(300) } }.getOrNull()
-                throw IOException("HTTP $code (${URL(url).host})" + (err?.let { ": $it" } ?: ""))
+                throw HttpException(code, "HTTP $code (${URL(url).host})" + (err?.let { ": $it" } ?: ""))
             }
             return c.inputStream.use { it.readBytes() }
         } finally {

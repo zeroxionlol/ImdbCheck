@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.imdbcheck.ui.Cine
@@ -36,18 +37,27 @@ import app.imdbcheck.ui.SettingsScreen
 import app.imdbcheck.ui.TopScreen
 
 /** Vorab bekannte Daten, damit die Detailseite sofort etwas zeigt. */
-data class Seed(val title: String, val poster: String?, val kind: String, val yearText: String?)
+data class Seed(
+    val title: String, val poster: String?, val kind: String, val yearText: String?,
+    val rating: Double? = null, val votes: Int? = null,
+)
 
 sealed interface Screen {
-    data class Detail(val id: String, val seed: Seed?) : Screen
-    data object Settings : Screen
+    val key: String
+
+    data class Detail(val id: String, val seed: Seed?) : Screen {
+        override val key get() = "detail-$id"
+    }
+
+    data object Settings : Screen {
+        override val key get() = "settings"
+    }
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        Repo.init(applicationContext)
         setContent { CineTheme { AppRoot() } }
     }
 }
@@ -58,13 +68,15 @@ private fun AppRoot() {
     val stack = remember { mutableStateListOf<Screen>() }
     val search = remember { SearchState() }
     val open: (Screen) -> Unit = { stack.add(it) }
-    val back: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
+    // Merkt sich je Bildschirm die Scrollposition, damit „Zurück“ dort landet, wo man war
+    val saved = rememberSaveableStateHolder()
+    val back: () -> Unit = { if (stack.isNotEmpty()) saved.removeState(stack.removeAt(stack.lastIndex).key) }
 
     BackHandler(enabled = stack.isNotEmpty()) { back() }
 
     val top = stack.lastOrNull()
     when (top) {
-        is Screen.Detail -> DetailScreen(top.id, top.seed, onBack = back, onOpen = open)
+        is Screen.Detail -> saved.SaveableStateProvider(top.key) { DetailScreen(top.id, top.seed, onBack = back) }
         Screen.Settings -> SettingsScreen(onBack = back)
         null -> Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -88,16 +100,18 @@ private fun AppRoot() {
                     NavigationBarItem(
                         selected = tab == 2, onClick = { tab = 2 },
                         icon = { Icon(Icons.AutoMirrored.Filled.List, null) },
-                        label = { Text("Meine Liste (${Repo.items.size})") }, colors = colors,
+                        label = { Text("Meine Liste (${Repo.ids.size})") }, colors = colors,
                     )
                 }
             },
         ) { pad ->
             Box(Modifier.fillMaxSize().padding(pad)) {
-                when (tab) {
-                    0 -> SearchScreen(search, onOpen = open)
-                    1 -> TopScreen(onOpen = open)
-                    else -> ListScreen(onOpen = open, onSearch = { tab = 0 })
+                saved.SaveableStateProvider("tab-$tab") {
+                    when (tab) {
+                        0 -> SearchScreen(search, onOpen = open)
+                        1 -> TopScreen(onOpen = open)
+                        else -> ListScreen(onOpen = open, onSearch = { tab = 0 })
+                    }
                 }
             }
         }

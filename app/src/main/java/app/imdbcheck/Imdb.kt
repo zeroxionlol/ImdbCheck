@@ -109,6 +109,19 @@ object Imdb {
         return parseTitle(data.getJSONObject("title"), id)
     }
 
+    /** Wertungen usw. für mehrere Titel in einer Abfrage. Titel, die IMDb nicht liefert, fehlen im Ergebnis. */
+    fun titles(ids: List<String>): Map<String, TitleInfo> {
+        if (ids.isEmpty()) return emptyMap()
+        val q = ids.mapIndexed { i, id -> """t$i: title(id: "$id") { $BASE_FIELDS }""" }
+            .joinToString(" ", prefix = "{ ", postfix = " }")
+        val data = gql(q) { d -> ids.indices.any { d.obj("t$it") != null } }
+        val out = HashMap<String, TitleInfo>()
+        ids.forEachIndexed { i, id ->
+            data.obj("t$i")?.takeIf { it.obj("titleText") != null }?.let { out[id] = parseTitle(it, id) }
+        }
+        return out
+    }
+
     // ---------- Top-Serien ----------
 
     /** Top-Serien laut IMDb (Top 250 TV), die ersten [count] Plätze. */
@@ -438,16 +451,31 @@ object Omdb {
 /** TVmaze (api.tvmaze.com, frei nutzbar ohne Key): Status der Serie und Termin der nächsten Folge. */
 object TvMaze {
     fun status(imdbId: String): ShowStatus {
+        // Die TVmaze-Nummer bleibt gleich: einmal nachschlagen, danach reicht eine Abfrage statt drei
+        val known = Settings.tvMazeId(imdbId)
+        if (known != 0) {
+            try {
+                return status(load(known), null)
+            } catch (e: HttpException) {
+                if (e.code != 404) throw e
+            }
+        }
         val show = try {
             JSONObject(Http.get("https://api.tvmaze.com/lookup/shows?imdb=$imdbId"))
-        } catch (e: IOException) {
-            if (e.message?.startsWith("HTTP 404") == true) return ShowStatus(null, null) // Serie bei TVmaze unbekannt
+        } catch (e: HttpException) {
+            if (e.code == 404) return ShowStatus(null, null) // Serie bei TVmaze unbekannt
             throw e
         }
         val tvId = show.optInt("id")
         val status = show.optStr("status")
         if (tvId == 0) return ShowStatus(status, null)
-        val full = JSONObject(Http.get("https://api.tvmaze.com/shows/$tvId?embed=nextepisode"))
+        Settings.setTvMazeId(imdbId, tvId)
+        return status(load(tvId), status)
+    }
+
+    private fun load(tvId: Int) = JSONObject(Http.get("https://api.tvmaze.com/shows/$tvId?embed=nextepisode"))
+
+    private fun status(full: JSONObject, status: String?): ShowStatus {
         val n = full.obj("_embedded")?.obj("nextepisode") ?: return ShowStatus(full.optStr("status") ?: status, null)
         val stamp = n.optStr("airstamp")
         val airtime = n.optStr("airtime")

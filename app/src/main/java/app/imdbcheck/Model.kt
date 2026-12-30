@@ -205,10 +205,12 @@ inline fun JSONArray.forEachObj(f: (JSONObject) -> Unit) {
     for (i in 0 until length()) optJSONObject(i)?.let(f)
 }
 
+private val POSTER_SUFFIX = Regex("""\._V1_.*\.(jpg|jpeg|png|webp)$""", RegexOption.IGNORE_CASE)
+
 /** IMDb-Bild-URL auf passende Breite verkleinern (spart Datenvolumen). */
 fun posterUrl(url: String?, width: Int): String? {
     if (url.isNullOrBlank()) return null
-    val m = Regex("""\._V1_.*\.(jpg|jpeg|png|webp)$""", RegexOption.IGNORE_CASE).find(url) ?: return url
+    val m = POSTER_SUFFIX.find(url) ?: return url
     return url.substring(0, m.range.first) + "._V1_QL75_UX${width}_." + m.groupValues[1]
 }
 
@@ -219,5 +221,9 @@ fun formatVotes(v: Int?): String = when {
     else -> v.toString()
 }
 
-fun formatRating(r: Double?): String =
-    if (r == null) "–" else String.format(java.util.Locale.GERMANY, "%.1f", r)
+/** „8,7“ – ohne String.format, weil die Heatmap das für jede Folge braucht. */
+fun formatRating(r: Double?): String {
+    if (r == null) return "–"
+    val tenths = Math.round(r * 10)
+    return "${tenths / 10},${tenths % 10}"
+}

@@ -105,13 +105,13 @@ fun TopScreen(onOpen: (Screen) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             itemsIndexed(top, key = { _, t -> t.id }) { i, t ->
-                val inList = Repo.items.any { it.id == t.id }
+                val inList = t.id in Repo.ids
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(Cine.Panel.copy(alpha = 0.9f))
-                        .clickable { onOpen(Screen.Detail(t.id, Seed(t.title, t.poster, t.kind, t.yearText))) }
+                        .clickable { onOpen(Screen.Detail(t.id, Seed(t.title, t.poster, t.kind, t.yearText, t.rating, t.votes))) }
                         .padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -132,14 +132,14 @@ fun TopScreen(onOpen: (Screen) -> Unit) {
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             KindChip(t.kind)
-                            Repo.fskOf(t.id)?.let { Spacer(Modifier.width(6.dp)); FskBadge(it) }
+                            ListFsk(t.id)
                             t.yearText?.let {
                                 Spacer(Modifier.width(8.dp))
                                 Text(it, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         Text("${formatVotes(t.votes)} Stimmen", color = Cine.TextDim, style = MaterialTheme.typography.bodySmall)
-                        StreamLine(Repo.streams[t.id])
+                        ListStreams(t.id)
                     }
                     RatingTile(t.rating, size = 42.dp)
                     IconButton(onClick = {

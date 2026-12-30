@@ -46,6 +46,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +64,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.imdbcheck.Episode
 import app.imdbcheck.Repo
-import app.imdbcheck.Screen
 import app.imdbcheck.Seed
 import app.imdbcheck.StreamQuery
 import app.imdbcheck.TitleInfo
@@ -74,7 +74,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit, onOpen: (Screen) -> Unit) {
+fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit) {
     val ctx = LocalContext.current
     var info by remember { mutableStateOf<TitleInfo?>(null) }
     var infoError by remember { mutableStateOf<String?>(null) }
@@ -90,17 +90,24 @@ fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit, onOpen: (Screen) -
 
     var streamError by remember { mutableStateOf<String?>(null) }
 
-    val listItem = Repo.items.firstOrNull { it.id == id }
+    // Nur neu zeichnen, wenn sich etwas an diesem Titel ändert
+    val listItem by remember(id) { derivedStateOf { Repo.items.firstOrNull { it.id == id } } }
+    val fsk by remember(id) { derivedStateOf { Repo.fsk[id] } }
+    val offers by remember(id) { derivedStateOf { Repo.streams[id] } }
     val inList = listItem != null
     val kind = info?.kind ?: seed?.kind ?: listItem?.kind ?: "movie"
     val isSeries = app.imdbcheck.Kinds.isSeries(kind)
 
     LaunchedEffect(id, reload) {
         infoError = null
+        if (info == null) info = Repo.savedTitle(id) // sofort zeigen, danach bei Bedarf auffrischen
         try {
             info = Repo.title(id, force = reload > 0)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            infoError = "IMDb-Daten konnten nicht geladen werden: ${e.message ?: "Netzwerkfehler"}"
+            infoError = if (info != null) "IMDb ist gerade nicht erreichbar. Du siehst den zuletzt gespeicherten Stand."
+            else "IMDb-Daten konnten nicht geladen werden: ${e.message ?: "Netzwerkfehler"}"
         }
     }
     LaunchedEffect(id, reload) { Repo.requestFsk(listOf(id), force = reload > 0) }
@@ -121,13 +128,19 @@ fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit, onOpen: (Screen) -
     }
     LaunchedEffect(id, isSeries, reload) {
         if (!isSeries) return@LaunchedEffect
-        show = runCatching { Repo.showStatus(id, force = reload > 0) }.getOrNull()
+        if (show == null) show = Repo.savedStatus(id)
+        runCatching { Repo.showStatus(id, force = reload > 0) }.onSuccess { show = it }
     }
     LaunchedEffect(id, isSeries, reload) {
         if (!isSeries) return@LaunchedEffect
         epLoading = true; epError = null; epCount = 0
+        if (episodes == null) episodes = Repo.savedEpisodes(id)
         try {
-            episodes = Repo.episodes(id, force = reload > 0) { n -> epCount = n }
+            val eps = Repo.episodes(id, force = reload > 0) { n -> epCount = n }
+            episodes = eps
+            selected = selected?.let { s -> eps.firstOrNull { it.id == s.id } }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             epError = "Episoden konnten nicht geladen werden: ${e.message ?: "Netzwerkfehler"}"
         } finally {
@@ -179,7 +192,7 @@ fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit, onOpen: (Screen) -
                     info?.originalTitle?.let { Text(it, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         KindChip(kind)
-                        Repo.fsk[id]?.let { Spacer(Modifier.width(6.dp)); FskBadge(it, big = true) }
+                        fsk?.let { Spacer(Modifier.width(6.dp)); FskBadge(it, big = true) }
                         val y = info?.yearText ?: seed?.yearText
                         val rt = info?.runtimeMin?.takeIf { it > 0 }?.let { " · ${it} Min." } ?: ""
                         if (y != null || rt.isNotEmpty()) {
@@ -187,12 +200,13 @@ fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit, onOpen: (Screen) -
                             Text((y ?: "") + rt, color = Cine.TextDim, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
-                    if (info == null && infoError == null) {
+                    val rating = info?.rating ?: listItem?.rating ?: seed?.rating
+                    if (info == null && infoError == null && rating == null) {
                         CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp, color = Cine.Gold)
                     } else {
-                        StarRating(info?.rating ?: listItem?.rating, big = true)
+                        StarRating(rating, big = true)
                         Text(
-                            "${formatVotes(info?.votes ?: listItem?.votes)} Stimmen auf IMDb",
+                            "${formatVotes(info?.votes ?: listItem?.votes ?: seed?.votes)} Stimmen auf IMDb",
                             color = Cine.TextDim, style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -202,7 +216,7 @@ fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit, onOpen: (Screen) -
             infoError?.let { Text(it, color = Cine.Red, style = MaterialTheme.typography.bodyMedium) }
 
             // ---------- Streaming ----------
-            StreamPanel(Repo.streams[id], streamError) { url ->
+            StreamPanel(offers, streamError) { url ->
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             }
 
@@ -351,6 +365,13 @@ private fun EpisodeSection(
 ) {
     val rated = remember(eps) { eps.filter { it.rating != null } }
     val seasons = remember(eps) { eps.groupBy { it.season }.toSortedMap() }
+    val averages = remember(eps) { seasons.mapValues { (_, l) -> seasonAverage(l) } }
+    val top = remember(eps) {
+        rated.sortedWith(compareByDescending<Episode> { it.rating }.thenByDescending { it.votes ?: 0 }).take(5)
+    }
+    val flop = remember(eps) {
+        rated.sortedWith(compareBy<Episode> { it.rating }.thenByDescending { it.votes ?: 0 }).take(5)
+    }
 
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -392,21 +413,18 @@ private fun EpisodeSection(
     Panel {
         SectionTitle("Staffeln im Schnitt")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            seasons.forEach { (s, list) ->
-                val avg = seasonAverage(list)
+            averages.forEach { (s, avg) ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     RatingTile(avg, size = 48.dp)
                     Text("S$s", color = Cine.TextDim, fontSize = 12.sp)
                 }
             }
         }
-        val best = seasons.mapNotNull { (s, l) -> seasonAverage(l)?.let { s to it } }.maxByOrNull { it.second }
+        val best = averages.mapNotNull { (s, avg) -> avg?.let { s to it } }.maxByOrNull { it.second }
         best?.let { Text("Beste Staffel: ${it.first} (Ø ${formatRating(it.second)})", color = Cine.Text, style = MaterialTheme.typography.bodyMedium) }
     }
 
     if (rated.size >= 3) {
-        val top = rated.sortedWith(compareByDescending<Episode> { it.rating }.thenByDescending { it.votes ?: 0 }).take(5)
-        val flop = rated.sortedWith(compareBy<Episode> { it.rating }.thenByDescending { it.votes ?: 0 }).take(5)
         EpisodeList("Top 5 Folgen", top, onSelect)
         EpisodeList("Schwächste Folgen", flop, onSelect)
     }

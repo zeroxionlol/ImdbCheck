@@ -48,6 +48,7 @@ import app.imdbcheck.Screen
 import app.imdbcheck.Seed
 import app.imdbcheck.StreamQuery
 import app.imdbcheck.Suggestion
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -71,16 +72,21 @@ fun SearchScreen(state: SearchState, onOpen: (Screen) -> Unit) {
             state.results = emptyList(); state.loading = false; state.error = null
             return@LaunchedEffect
         }
-        delay(280) // kurz warten, bis weitergetippt wurde
+        Repo.savedSuggest(q)?.let {
+            state.results = it; state.loading = false; state.error = null
+            return@LaunchedEffect
+        }
         state.loading = true
+        delay(180) // kurz warten, bis weitergetippt wurde
         try {
             state.results = Repo.suggest(q)
             state.error = null
+        } catch (e: CancellationException) {
+            throw e // es wurde weitergetippt, die nächste Suche übernimmt
         } catch (e: Exception) {
             state.error = "Suche fehlgeschlagen: ${e.message ?: "Netzwerkfehler"}"
-        } finally {
-            state.loading = false
         }
+        state.loading = false
     }
     LaunchedEffect(state.results) { Repo.requestFsk(state.results.map { it.id }) }
     LaunchedEffect(state.results) {
@@ -156,7 +162,7 @@ fun SearchScreen(state: SearchState, onOpen: (Screen) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items(state.results, key = { it.id }) { s ->
-                val inList = Repo.items.any { it.id == s.id }
+                val inList = s.id in Repo.ids
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -178,7 +184,7 @@ fun SearchScreen(state: SearchState, onOpen: (Screen) -> Unit) {
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             KindChip(s.kind)
-                            Repo.fskOf(s.id)?.let { Spacer(Modifier.width(6.dp)); FskBadge(it) }
+                            ListFsk(s.id)
                             s.yearText?.let {
                                 Spacer(Modifier.width(8.dp))
                                 Text(it, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall)
@@ -190,7 +196,7 @@ fun SearchScreen(state: SearchState, onOpen: (Screen) -> Unit) {
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        StreamLine(Repo.streams[s.id])
+                        ListStreams(s.id)
                     }
                     IconButton(
                         onClick = {

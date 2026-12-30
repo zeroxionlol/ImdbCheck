@@ -120,11 +120,6 @@ fun ListScreen(onOpen: (Screen) -> Unit, onSearch: () -> Unit) {
     }
 
     val all = Repo.items
-    val allIds = remember(all) { all.map { it.id } }
-    LaunchedEffect(allIds) { Repo.requestFsk(allIds) }
-    LaunchedEffect(allIds) {
-        Repo.loadStreams(all.map { StreamQuery(it.id, listOf(it.title), it.year, it.isSeries) })
-    }
     val cat = ListUi.category?.takeIf { it in Repo.categories }
     val type = ListUi.type
     val watched = ListUi.watched
@@ -144,6 +139,15 @@ fun ListScreen(onOpen: (Screen) -> Unit, onSearch: () -> Unit) {
             else -> f.sortedWith(compareByDescending<ListItem> { it.rating ?: -1.0 }.thenByDescending { it.votes ?: 0 })
         }
     }
+
+    val allIds = remember(all) { all.map { it.id } }
+    LaunchedEffect(allIds) { Repo.requestFsk(allIds) }
+    LaunchedEffect(allIds) {
+        // Was gerade zu sehen ist, zuerst
+        Repo.loadStreams((shown + all).distinctBy { it.id }.map { StreamQuery(it.id, listOf(it.title), it.year, it.isSeries) })
+    }
+    val average = remember(shown) { shown.mapNotNull { it.rating }.let { if (it.isEmpty()) null else it.average() } }
+    val perCategory = remember(all) { all.flatMap { it.categories }.groupingBy { it }.eachCount() }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -181,9 +185,8 @@ fun ListScreen(onOpen: (Screen) -> Unit, onSearch: () -> Unit) {
         ) {
             CategoryChip("Alle (${all.size})", selected = cat == null, onClick = { ListUi.category = null })
             Repo.categories.forEach { c ->
-                val n = all.count { c in it.categories }
                 CategoryChip(
-                    "$c ($n)", selected = cat == c,
+                    "$c (${perCategory[c] ?: 0})", selected = cat == c,
                     onClick = { ListUi.category = if (cat == c) null else c },
                     onLongClick = { editCategory = c },
                 )
@@ -240,9 +243,8 @@ fun ListScreen(onOpen: (Screen) -> Unit, onSearch: () -> Unit) {
                 }
             }
 
-            val rated = shown.mapNotNull { it.rating }
             Text(
-                "${shown.size} Titel" + if (rated.isNotEmpty()) " · Ø ${formatRating(rated.average())}" else "",
+                "${shown.size} Titel" + (average?.let { " · Ø ${formatRating(it)}" } ?: ""),
                 color = Cine.TextDim, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             )
@@ -255,7 +257,7 @@ fun ListScreen(onOpen: (Screen) -> Unit, onSearch: () -> Unit) {
                 items(shown, key = { it.id }) { item ->
                     ListRow(
                         item,
-                        onClick = { onOpen(Screen.Detail(item.id, Seed(item.title, item.poster, item.kind, item.yearText))) },
+                        onClick = { onOpen(Screen.Detail(item.id, Seed(item.title, item.poster, item.kind, item.yearText, item.rating, item.votes))) },
                         onLongClick = { actionsFor = item.id },
                     )
                 }
@@ -311,7 +313,7 @@ private fun ListRow(item: ListItem, onClick: () -> Unit, onLongClick: () -> Unit
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 KindChip(item.kind)
-                Repo.fskOf(item.id)?.let { Spacer(Modifier.width(6.dp)); FskBadge(it) }
+                ListFsk(item.id)
                 item.yearText?.let {
                     Spacer(Modifier.width(8.dp))
                     Text(it, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 1)
@@ -332,7 +334,7 @@ private fun ListRow(item: ListItem, onClick: () -> Unit, onLongClick: () -> Unit
             } else if (item.isSeries && item.status != null && item.status != "Running") {
                 Text(ShowStatus(item.status, null).statusText ?: "", color = Cine.TextDim, fontSize = 12.sp)
             }
-            StreamLine(Repo.streams[item.id])
+            ListStreams(item.id)
             if (item.categories.isNotEmpty()) {
                 Text(
                     item.categories.joinToString(" · "),

@@ -22,11 +22,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,11 +39,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.imdbcheck.Kinds
+import app.imdbcheck.Repo
 import app.imdbcheck.StreamOffer
 import app.imdbcheck.formatRating
 import app.imdbcheck.posterUrl
 import coil.compose.AsyncImage
-import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+
+private const val LIST_POSTER_PX = 130
 
 @Composable
 fun Poster(url: String?, width: Dp, modifier: Modifier = Modifier, title: String = "") {
@@ -51,22 +59,30 @@ fun Poster(url: String?, width: Dp, modifier: Modifier = Modifier, title: String
             .background(Cine.PanelHigh),
         contentAlignment = Alignment.Center,
     ) {
-        val fallback: @Composable () -> Unit = {
-            Text(
-                title.take(1).uppercase().ifEmpty { "?" },
-                color = Cine.TextDim,
-                fontSize = (width.value / 2.6f).sp,
-                fontWeight = FontWeight.Bold,
-            )
+        // Der Buchstabe liegt dahinter und ist zu sehen, bis das Poster da ist (oder falls es keins gibt)
+        Text(
+            title.take(1).uppercase().ifEmpty { "?" },
+            color = Cine.TextDim,
+            fontSize = (width.value / 2.6f).sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+        val ctx = LocalContext.current
+        val request = remember(url, width) {
+            // Alle Listen nutzen dieselbe Bildgröße, so wird jedes Poster nur einmal geladen
+            val small = posterUrl(url, LIST_POSTER_PX) ?: return@remember null
+            if (width <= 60.dp) {
+                ImageRequest.Builder(ctx).data(small).memoryCacheKey(small).build()
+            } else {
+                val large = posterUrl(url, (width.value * 2.5f).toInt().coerceIn(LIST_POSTER_PX, 600))
+                ImageRequest.Builder(ctx).data(large).placeholderMemoryCacheKey(small).build()
+            }
         }
-        val src = posterUrl(url, (width.value * 2.5f).toInt().coerceIn(120, 600))
-        if (src == null) fallback() else SubcomposeAsyncImage(
-            model = src,
+        if (request != null) AsyncImage(
+            model = request,
             contentDescription = title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(width, h),
-            loading = { fallback() },
-            error = { fallback() },
         )
     }
 }
@@ -148,6 +164,20 @@ fun FskBadge(fsk: String?, modifier: Modifier = Modifier, big: Boolean = false) 
     )
 }
 
+/** FSK in einer Listenzeile. Zeichnet sich nur neu, wenn sich die Angabe zu diesem Titel ändert. */
+@Composable
+fun ListFsk(id: String) {
+    val fsk by remember(id) { derivedStateOf { Repo.fskOf(id) } }
+    fsk?.let { Row { Spacer(Modifier.width(6.dp)); FskBadge(it) } }
+}
+
+/** Anbieter in einer Listenzeile. Zeichnet sich nur neu, wenn sich die Angebote zu diesem Titel ändern. */
+@Composable
+fun ListStreams(id: String) {
+    val offers by remember(id) { derivedStateOf { Repo.streams[id] } }
+    StreamLine(offers)
+}
+
 @Composable
 private fun ServiceIcon(url: String?, size: Dp) {
     if (url == null) return
@@ -161,10 +191,12 @@ private fun ServiceIcon(url: String?, size: Dp) {
 
 /** Eine Zeile für die Listen: Dienste, bei denen der Titel ohne Einzelkauf läuft. */
 @Composable
-fun StreamLine(offers: List<StreamOffer>?) {
+private fun StreamLine(offers: List<StreamOffer>?) {
     if (offers.isNullOrEmpty()) return
-    val watch = offers.filter { it.type != StreamOffer.Type.RENT }.distinctBy { it.name }
-    val shown = watch.filterNot { it.isChannel }.ifEmpty { watch }
+    val shown = remember(offers) {
+        val watch = offers.filter { it.type != StreamOffer.Type.RENT }.distinctBy { it.name }
+        watch.filterNot { it.isChannel }.ifEmpty { watch }
+    }
     if (shown.isEmpty()) {
         Text("Nur leihen oder kaufen", color = Cine.TextDim, fontSize = 12.sp, maxLines = 1)
         return

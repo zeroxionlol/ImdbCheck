@@ -1,0 +1,2 @@
+HSPLapp/imdbcheck/**;->**(**)**
+Lapp/imdbcheck/**;
