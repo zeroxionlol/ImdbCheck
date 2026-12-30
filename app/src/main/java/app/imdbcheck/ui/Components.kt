@@ -186,7 +186,7 @@ fun MetaRow(content: @Composable () -> Unit) {
 fun MetaText(text: String) {
     Text(
         text, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall,
-        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 1.dp),
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 3.dp),
     )
 }
 
