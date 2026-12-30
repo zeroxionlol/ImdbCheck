@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.imdbcheck.Episode
+import app.imdbcheck.HttpException
 import app.imdbcheck.Repo
 import app.imdbcheck.Seed
 import app.imdbcheck.StreamQuery
@@ -70,6 +71,7 @@ import app.imdbcheck.TitleInfo
 import app.imdbcheck.formatRating
 import app.imdbcheck.formatVotes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -118,12 +120,22 @@ fun DetailScreen(id: String, seed: Seed?, onBack: () -> Unit) {
         val titles = listOfNotNull(i?.title, i?.originalTitle, seed?.title, listItem?.title).distinct()
         if (titles.isEmpty()) return@LaunchedEffect
         streamError = null
-        try {
-            Repo.loadStream(StreamQuery(id, titles, i?.year ?: listItem?.year, isSeries), force = reload > 0)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            streamError = "Anbieter konnten nicht geladen werden: ${e.message ?: "Netzwerkfehler"}"
+        for (attempt in 1..4) {
+            try {
+                Repo.loadStream(StreamQuery(id, titles, i?.year ?: listItem?.year, isSeries), force = reload > 0)
+                streamError = null
+                break
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if ((e as? HttpException)?.tooMany != true) {
+                    streamError = "Anbieter konnten nicht geladen werden: ${e.message ?: "Netzwerkfehler"}"
+                    break
+                }
+                streamError = if (attempt < 4) "JustWatch nimmt gerade keine Anfragen an, neuer Versuch in Kürze …"
+                else "JustWatch nimmt gerade keine Anfragen an. Bitte später neu laden."
+                if (attempt < 4) delay(15_000)
+            }
         }
     }
     LaunchedEffect(id, isSeries, reload) {
