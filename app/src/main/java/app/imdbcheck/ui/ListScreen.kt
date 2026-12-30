@@ -310,15 +310,11 @@ private fun ListRow(item: ListItem, selected: Boolean, onClick: () -> Unit, onLo
                     Icon(Icons.Filled.CheckCircle, "Gesehen", tint = Cine.Gold, modifier = Modifier.size(16.dp))
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            MetaRow {
                 KindChip(item.kind)
                 ListFsk(item.id)
-                item.yearText?.let {
-                    Spacer(Modifier.width(8.dp))
-                    Text(it, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                }
-                Spacer(Modifier.width(8.dp))
-                Text("${formatVotes(item.votes)} Stimmen", color = Cine.TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                item.yearText?.let { MetaText(it) }
+                MetaText("${formatVotes(item.votes)} Stimmen")
             }
             val next = item.upcoming
             if (item.isSeries && next != null) {

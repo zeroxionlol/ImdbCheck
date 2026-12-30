@@ -172,11 +172,29 @@ fun FskBadge(fsk: String?, modifier: Modifier = Modifier, big: Boolean = false) 
     )
 }
 
+/** Kennzeichen, Jahr usw. einer Listenzeile; bricht um, wenn die Spalte schmal ist. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MetaRow(content: @Composable () -> Unit) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) { content() }
+}
+
+@Composable
+fun MetaText(text: String) {
+    Text(
+        text, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 1.dp),
+    )
+}
+
 /** FSK in einer Listenzeile. Zeichnet sich nur neu, wenn sich die Angabe zu diesem Titel ändert. */
 @Composable
 fun ListFsk(id: String) {
     val fsk by remember(id) { derivedStateOf { Repo.fskOf(id) } }
-    fsk?.let { Row { Spacer(Modifier.width(6.dp)); FskBadge(it) } }
+    FskBadge(fsk)
 }
 
 /** Anbieter in einer Listenzeile. Zeichnet sich nur neu, wenn sich die Angebote zu diesem Titel ändern. */

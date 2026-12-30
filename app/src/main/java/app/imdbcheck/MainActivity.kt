@@ -2,6 +2,7 @@ package app.imdbcheck
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -82,7 +83,9 @@ sealed interface Screen {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Die App ist immer dunkel, also immer helle Symbole in Status- und Navigationsleiste
+        val dark = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(dark, dark)
         setContent { CineTheme { AppRoot() } }
     }
 }
@@ -135,7 +138,7 @@ private fun AppRoot() {
             ) {
                 if (rail) SideTabs(tab) { tab = it }
                 if (showTabs) {
-                    val listWidth = ((window.screenWidthDp - if (rail) 80 else 0) * 0.45f).coerceIn(290f, 420f).dp
+                    val listWidth = ((window.screenWidthDp - if (rail) 80 else 0) * if (rail) 0.46f else 0.5f).coerceIn(290f, 440f).dp
                     Box(
                         (if (twoPane) Modifier.width(listWidth) else Modifier.weight(1f)).fillMaxHeight()
                             .then(if (rail) Modifier.consumeWindowInsets(bars.only(WindowInsetsSides.Start)) else Modifier)

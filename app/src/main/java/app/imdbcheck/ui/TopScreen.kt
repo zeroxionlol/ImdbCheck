@@ -126,15 +126,12 @@ fun TopScreen(selected: String?, onOpen: (Screen) -> Unit) {
                             t.title, style = MaterialTheme.typography.titleSmall, color = Cine.Text,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        MetaRow {
                             KindChip(t.kind)
                             ListFsk(t.id)
-                            t.yearText?.let {
-                                Spacer(Modifier.width(8.dp))
-                                Text(it, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall)
-                            }
+                            t.yearText?.let { MetaText(it) }
                         }
-                        Text("${formatVotes(t.votes)} Stimmen", color = Cine.TextDim, style = MaterialTheme.typography.bodySmall)
+                        MetaText("${formatVotes(t.votes)} Stimmen")
                         ListStreams(t.id)
                     }
                     RatingTile(t.rating, size = 42.dp)

@@ -179,13 +179,10 @@ fun SearchScreen(state: SearchState, selected: String?, onOpen: (Screen) -> Unit
                             s.title, style = MaterialTheme.typography.titleSmall, color = Cine.Text,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        MetaRow {
                             KindChip(s.kind)
                             ListFsk(s.id)
-                            s.yearText?.let {
-                                Spacer(Modifier.width(8.dp))
-                                Text(it, color = Cine.TextDim, style = MaterialTheme.typography.bodySmall)
-                            }
+                            s.yearText?.let { MetaText(it) }
                         }
                         s.cast?.let {
                             Text(
