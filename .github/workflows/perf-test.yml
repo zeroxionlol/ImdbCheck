@@ -17,7 +17,7 @@ jobs:
       - run: |
           mkdir -p results
           chmod +x gradlew
-          GITHUB_RUN_NUMBER=6 ./gradlew assembleRelease --stacktrace
+          GITHUB_RUN_NUMBER=7 ./gradlew assembleRelease --stacktrace
           cp app/build/outputs/apk/release/app-release.apk results/new.apk
           curl -sfL -o old.apk https://github.com/zeroxionlol/ImdbCheck/releases/download/v1.0.5/ImdbCheck-1.0.5.apk
       - run: |

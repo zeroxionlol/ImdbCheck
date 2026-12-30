@@ -150,12 +150,18 @@ def liste300():
         log.append((round(time.time()-t),n))
         if n>=N: break
     return log
-def tippen():
-    seed(now); start(); time.sleep(4); tap('Top 50',True); time.sleep(8); tap('Breaking Bad',True); time.sleep(10)
-    sh('input swipe 500 1900 500 500 900'); sh('input swipe 500 1900 500 1300 900'); time.sleep(2)
-    b=[b for t,b in nodes() if t=='Senkrecht'][0]; print('Senkrecht',b)
-    sh(f'input tap 230 {b[3]+210}'); time.sleep(2); shot('tap-heatmap')
-    tap('Waagerecht',True); time.sleep(1); sh(f'input tap 400 {b[3]+130}'); time.sleep(2); shot('tap-waagerecht')
-    tap('Verlauf',True); time.sleep(1); sh(f'input tap 500 {b[3]+200}'); time.sleep(2); shot('tap-verlauf'); 
-    sh('input swipe 500 1900 500 900 900'); time.sleep(1); shot('tap-karte'); return [t for t in texts() if 'S0' in t]
-adb('logcat','-c'); install(order[1]); step('Tippen',tippen); print('Abstürze',adb('logcat','-d').stdout.count('FATAL EXCEPTION'))
+def fold():
+    size=lambda x:(sh(f'wm size {x}'),time.sleep(3))
+    where=lambda n:(shot('fold-'+n),print(n,[t for t in texts() if t][:60]))
+    sh('wm density 420'); size('1248x1972'); seed(now); start(); time.sleep(4); where('1-zu-liste')
+    tap('Top 50',True); time.sleep(8); tap('Breaking Bad',True); time.sleep(8); where('2-zu-detail')
+    size('2448x1848'); time.sleep(3); where('3-auf-quer')
+    sh('input swipe 1900 1500 1900 500 600'); time.sleep(1); where('4-auf-quer-gescrollt')
+    tap('Chernobyl'); time.sleep(8); where('5-auf-anderer')
+    size('1848x2448'); time.sleep(2); where('6-auf-hoch')
+    size('1248x1972'); time.sleep(2); where('7-zugeklappt')
+    size('2448x1848'); sh('input keyevent 4'); time.sleep(2); where('8-auf-leer')
+    tap('Meine Liste'); time.sleep(3); tap('Einstellungen',True); time.sleep(2); where('9-einstellungen')
+    tap('Suche',True); time.sleep(2); sh('input text dark'); time.sleep(6); where('10-suche'); tap('Dark',True); time.sleep(8); where('11-suche-detail')
+    sh('input keyevent 4'); sh('input keyevent 4'); time.sleep(1); sh('wm size reset; wm density reset'); return 'ok'
+adb('logcat','-c'); install(order[1]); step('Fold',fold); print('Abstürze',adb('logcat','-d').stdout.count('FATAL EXCEPTION'))
