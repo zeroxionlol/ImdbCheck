@@ -1,6 +1,5 @@
 package app.imdbcheck.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,7 +35,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -62,7 +60,7 @@ class SearchState {
 }
 
 @Composable
-fun SearchScreen(state: SearchState, onOpen: (Screen) -> Unit) {
+fun SearchScreen(state: SearchState, selected: String?, onOpen: (Screen) -> Unit) {
     val focus = androidx.compose.runtime.remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -166,8 +164,7 @@ fun SearchScreen(state: SearchState, onOpen: (Screen) -> Unit) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Cine.Panel.copy(alpha = 0.9f))
+                        .titleCard(s.id == selected)
                         .clickable {
                             keyboard?.hide()
                             onOpen(Screen.Detail(s.id, Seed(s.title, s.poster, s.kind, s.yearText)))

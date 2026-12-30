@@ -17,6 +17,7 @@ Eigene App im Stil von seriesgraph.com: Filme und Serien suchen, IMDb-Wertungen 
 - FSK-Freigabe (Deutschland) bei jedem Film und jeder Serie – in Suche, Top 50, Liste und Detailseite
 - Streaming-Anbieter (Deutschland) bei jedem Film und jeder Serie: in den Listen die Dienste im Abo oder kostenlos, auf der Detailseite zusätzlich Leihen/Kaufen mit Link zum Anbieter
 - Schon geöffnete Titel sind sofort da (Zwischenspeicher) und werden nach 6 Stunden im Hintergrund aufgefrischt
+- Aufgeklapptes Foldable, Tablet und Querformat: Liste links, Details rechts
 - Datensicherung als JSON (Export/Import)
 
 ## Datenquellen

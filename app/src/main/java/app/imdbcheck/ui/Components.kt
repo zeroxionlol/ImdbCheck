@@ -87,6 +87,14 @@ fun Poster(url: String?, width: Dp, modifier: Modifier = Modifier, title: String
     }
 }
 
+/** Hintergrund einer Listenzeile; der rechts geöffnete Titel ist golden umrandet. */
+fun Modifier.titleCard(selected: Boolean): Modifier {
+    val shape = RoundedCornerShape(14.dp)
+    return clip(shape)
+        .background(if (selected) Cine.PanelHigh else Cine.Panel.copy(alpha = 0.9f))
+        .then(if (selected) Modifier.border(1.5.dp, Cine.Gold, shape) else Modifier)
+}
+
 /** Gelber Stern + Wertung. */
 @Composable
 fun StarRating(rating: Double?, big: Boolean = false, modifier: Modifier = Modifier) {

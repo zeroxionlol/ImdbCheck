@@ -93,7 +93,7 @@ private object RefreshState {
 }
 
 @Composable
-fun ListScreen(onOpen: (Screen) -> Unit, onSearch: () -> Unit) {
+fun ListScreen(selected: String?, onOpen: (Screen) -> Unit, onSearch: () -> Unit) {
     var sort by remember { mutableStateOf(Settings.sort) }
     var sortMenu by remember { mutableStateOf(false) }
     var typeMenu by remember { mutableStateOf(false) }
@@ -256,7 +256,7 @@ fun ListScreen(onOpen: (Screen) -> Unit, onSearch: () -> Unit) {
                 if (shown.isEmpty()) item { Hint("Keine Titel für diese Filter.") }
                 items(shown, key = { it.id }) { item ->
                     ListRow(
-                        item,
+                        item, selected = item.id == selected,
                         onClick = { onOpen(Screen.Detail(item.id, Seed(item.title, item.poster, item.kind, item.yearText, item.rating, item.votes))) },
                         onLongClick = { actionsFor = item.id },
                     )
@@ -288,12 +288,11 @@ fun ListScreen(onOpen: (Screen) -> Unit, onSearch: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ListRow(item: ListItem, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun ListRow(item: ListItem, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Cine.Panel.copy(alpha = 0.9f))
+            .titleCard(selected)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
