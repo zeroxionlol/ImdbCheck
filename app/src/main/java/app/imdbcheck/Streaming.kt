@@ -46,12 +46,17 @@ object JustWatch {
     private const val ENDPOINT = "https://apis.justwatch.com/graphql"
     private const val IMAGES = "https://images.justwatch.com"
 
-    private const val QUERY = """
-        query GetSearchTitles(${'$'}searchTitlesFilter: TitleFilter!, ${'$'}country: Country!, ${'$'}language: Language!,
+    /** Eine Anfrage für [n] Suchen gleichzeitig (Antworten heißen r0, r1, …). */
+    private fun query(n: Int): String {
+        val filters = (0 until n).joinToString(" ") { "\$f$it: TitleFilter!," }
+        val searches = (0 until n).joinToString("\n") {
+            "r$it: popularTitles(country: \$country, filter: \$f$it, first: \$first, sortBy: POPULAR, sortRandomSeed: 0)" +
+                " { edges { node { ...TitleDetails } } }"
+        }
+        return """
+        query GetSearchTitles($filters ${'$'}country: Country!, ${'$'}language: Language!,
             ${'$'}first: Int!, ${'$'}formatOfferIcon: ImageFormat, ${'$'}filter: OfferFilter!) {
-          popularTitles(country: ${'$'}country, filter: ${'$'}searchTitlesFilter, first: ${'$'}first, sortBy: POPULAR, sortRandomSeed: 0) {
-            edges { node { ...TitleDetails } }
-          }
+          $searches
         }
         fragment TitleDetails on MovieOrShowOrSeasonOrEpisode {
           id
@@ -64,7 +69,24 @@ object JustWatch {
           }
         }
         fragment FullContentDetails on MovieOrShowOrSeasonContent { externalIds { imdbId } }
-    """
+        """
+    }
+
+    /**
+     * Anbieter mehrerer Titel mit nur einer Anfrage (JustWatch sperrt bei zu vielen Anfragen).
+     * Titel, die so nicht eindeutig gefunden werden, fehlen im Ergebnis und brauchen [offers].
+     */
+    fun offersOfMany(queries: List<StreamQuery>): Map<String, List<StreamOffer>> {
+        val named = queries.filter { q -> q.titles.any { it.isNotBlank() } }
+        if (named.isEmpty()) return emptyMap()
+        val filters = named.map { q -> JSONObject().put("searchQuery", q.titles.first { it.isNotBlank() }.trim()) }
+        val found = search(filters, first = 5) { Http.postJson(ENDPOINT, it) }
+        val out = HashMap<String, List<StreamOffer>>()
+        named.forEachIndexed { i, q ->
+            found[i].firstOrNull { imdbId(it) == q.id }?.let { out[q.id] = parseOffers(it) }
+        }
+        return out
+    }
 
     /** Anbieter eines Titels; leere Liste = derzeit nirgends verfügbar oder bei JustWatch unbekannt. */
     fun offers(q: StreamQuery): List<StreamOffer> = offers(q) { Http.postJson(ENDPOINT, it) }
@@ -97,19 +119,25 @@ object JustWatch {
         }?.let(::parseOffers) ?: emptyList()
     }
 
-    private fun search(filter: JSONObject, post: (String) -> String): List<JSONObject> {
+    private fun search(filter: JSONObject, post: (String) -> String): List<JSONObject> =
+        search(listOf(filter), first = 10, post).single()
+
+    private fun search(filters: List<JSONObject>, first: Int, post: (String) -> String): List<List<JSONObject>> {
         val vars = JSONObject()
-            .put("searchTitlesFilter", filter)
-            .put("country", "DE").put("language", "de").put("first", 10)
+            .put("country", "DE").put("language", "de").put("first", first)
             .put("formatOfferIcon", "PNG")
             .put("filter", JSONObject().put("bestOnly", true))
-        val body = JSONObject().put("operationName", "GetSearchTitles").put("variables", vars).put("query", QUERY)
+        filters.forEachIndexed { i, f -> vars.put("f$i", f) }
+        val body = JSONObject().put("operationName", "GetSearchTitles").put("variables", vars).put("query", query(filters.size))
         val res = JSONObject(post(body.toString()))
-        val conn = res.obj("data")?.obj("popularTitles")
-            ?: throw IOException("JustWatch: " + (res.arr("errors")?.optJSONObject(0)?.optStr("message") ?: "keine Daten"))
-        val out = mutableListOf<JSONObject>()
-        conn.arr("edges")?.forEachObj { e -> e.obj("node")?.let(out::add) }
-        return out
+        val data = res.obj("data")
+        return filters.indices.map { i ->
+            val conn = data?.obj("r$i")
+                ?: throw IOException("JustWatch: " + (res.arr("errors")?.optJSONObject(0)?.optStr("message") ?: "keine Daten"))
+            val out = mutableListOf<JSONObject>()
+            conn.arr("edges")?.forEachObj { e -> e.obj("node")?.let(out::add) }
+            out
+        }
     }
 
     private fun imdbId(node: JSONObject): String? = node.obj("content")?.obj("externalIds")?.optStr("imdbId")

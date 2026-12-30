@@ -197,29 +197,62 @@ object Repo {
         }.await()
     }
 
-    /** Lädt fehlende Anbieter nach, vier gleichzeitig; gibt nach mehreren Fehlern in Folge auf. Nur im Main-Thread aufrufen. */
+    /**
+     * Lädt fehlende Anbieter nach, zehn Titel je Anfrage. Bremst JustWatch, geht es nach einer Pause weiter;
+     * nach mehreren anderen Fehlern in Folge wird später erneut versucht. Nur im Main-Thread aufrufen.
+     */
     suspend fun loadStreams(queries: List<StreamQuery>) {
         cachesReady.join()
-        val open = queries.filterNot { streamsFresh(it.id) }.iterator()
-        var failed = 0
-        coroutineScope {
-            repeat(4) {
-                launch {
-                    while (failed < 3 && open.hasNext()) { // bei Fehlern später erneut versuchen
-                        val q = open.next()
-                        try {
-                            loadStream(q)
-                            failed = 0
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            failed++
-                        }
-                        delay(100)
-                    }
+        val fails = Fails()
+        val single = mutableListOf<StreamQuery>()
+        for (chunk in queries.filterNot { streamsFresh(it.id) }.chunked(10)) {
+            val open = chunk.filterNot { streamsFresh(it.id) }
+            if (open.isEmpty()) continue
+            // Läuft im appScope zu Ende, damit das Ergebnis bei einem Tab-Wechsel nicht verloren geht
+            val found = attempt(fails) {
+                appScope.async {
+                    val res = withContext(Dispatchers.IO) { JustWatch.offersOfMany(open) }
+                    val now = System.currentTimeMillis()
+                    streams.putAll(res)
+                    res.keys.forEach { streamChecked[it] = now }
+                    if (res.isNotEmpty()) saveStreams()
+                    res.keys
+                }.await()
+            }
+            if (fails.giveUp) return
+            single += open.filterNot { found != null && it.id in found }
+            delay(200)
+        }
+        // Was die Sammelanfrage nicht eindeutig findet, gründlicher einzeln suchen
+        for (q in single) {
+            attempt(fails) { loadStream(q) }
+            if (fails.giveUp) return
+            delay(300)
+        }
+    }
+
+    private class Fails {
+        var inRow = 0
+        val giveUp get() = inRow >= 3
+    }
+
+    /** Führt [block] aus und wartet, solange der Server bremst. null = fehlgeschlagen. */
+    private suspend fun <T> attempt(fails: Fails, block: suspend () -> T): T? {
+        repeat(6) {
+            try {
+                return block().also { fails.inRow = 0 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if ((e as? HttpException)?.tooMany != true) {
+                    fails.inRow++
+                    return null
                 }
+                delay(20_000)
             }
         }
+        fails.inRow = 3
+        return null
     }
 
     /** Speichert gebündelt, damit beim Nachladen vieler Titel nicht jedes Mal geschrieben wird. */
@@ -508,7 +541,7 @@ object Repo {
             try {
                 return TvMaze.status(id)
             } catch (e: HttpException) {
-                if (e.code != 429) throw e
+                if (!e.tooMany) throw e
                 delay(5000) // zu viele Anfragen: TVmaze kurz Luft lassen
             }
         }

@@ -6,7 +6,10 @@ import java.net.URL
 import java.net.URLEncoder
 
 /** Antwort mit Fehlerstatus. */
-class HttpException(val code: Int, message: String) : IOException(message)
+class HttpException(val code: Int, message: String) : IOException(message) {
+    /** Der Server bremst, weil zu viele Anfragen kamen. */
+    val tooMany get() = code == 429
+}
 
 object Http {
     const val BROWSER_UA =
@@ -41,7 +44,7 @@ object Http {
             val code = c.responseCode
             if (code !in 200..299) {
                 val err = runCatching { c.errorStream?.use { String(it.readBytes()).take(300) } }.getOrNull()
-                throw HttpException(code, "HTTP $code (${URL(url).host})" + (err?.let { ": $it" } ?: ""))
+                throw HttpException(code, "HTTP $code (${URL(url).host})" + (err?.takeUnless { it.trimStart().startsWith("<") }?.let { ": $it" } ?: ""))
             }
             return c.inputStream.use { it.readBytes() }
         } finally {
