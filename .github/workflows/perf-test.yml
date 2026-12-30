@@ -1,0 +1,37 @@
+name: Vergleich alt/neu
+on:
+  push:
+    branches: [perf-test]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          mkdir -p results
+          chmod +x gradlew
+          GITHUB_RUN_NUMBER=6 ./gradlew assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk results/new.apk
+          curl -sfL -o old.apk https://github.com/zeroxionlol/ImdbCheck/releases/download/v1.0.5/ImdbCheck-1.0.5.apk
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          script: python3 -u ci/test.py old.apk results/new.apk 2>&1 | tee results/log.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: results, path: results, retention-days: 3 }
