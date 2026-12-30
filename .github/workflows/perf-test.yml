@@ -1,9 +1,10 @@
 name: Vergleich alt/neu
+concurrency: { group: perf, cancel-in-progress: true }
 on:
   push:
     branches: [perf-test]
 permissions:
-  contents: read
+  contents: write
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -33,5 +34,7 @@ jobs:
           disable-animations: true
           script: python3 -u ci/test.py old.apk results/new.apk 2>&1 | tee results/log.txt
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: results, path: results, retention-days: 3 }
+        run: |
+          cp -r results /tmp/r && cd /tmp/r && git init -q -b perf-test-ergebnisse && git add . 
+          git -c user.name=ci -c user.email=ci@localhost commit -qm Ergebnisse
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" perf-test-ergebnisse
