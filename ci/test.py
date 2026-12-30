@@ -153,7 +153,7 @@ def liste300():
 def fold():
     size=lambda x:(sh(f'wm size {x}'),time.sleep(3))
     where=lambda n:(shot('fold-'+n),print(n,[t for t in texts() if t][:60]))
-    sh('wm density 420'); size('1248x1972'); seed(now); start(); time.sleep(4); where('1-zu-liste')
+    sh('settings put global hide_error_dialogs 1'); sh('wm density 420'); size('1248x1972'); seed(now); start(); time.sleep(4); where('1-zu-liste')
     tap('Top 50',True); time.sleep(8); tap('Breaking Bad',True); time.sleep(8); where('2-zu-detail')
     size('2448x1848'); time.sleep(3); where('3-auf-quer')
     sh('input swipe 1900 1500 1900 500 600'); time.sleep(1); where('4-auf-quer-gescrollt')
