@@ -98,12 +98,68 @@ def persist():
 adb('root'); time.sleep(3); adb('wait-for-device')
 sh('settings put global window_animation_scale 0'); sh('locale'); 
 order=sys.argv[1:]
-for path in order:
+def install(path):
+    global TAG
     TAG='alt' if 'old' in path else 'neu'
-    subprocess.run(['adb','uninstall',PKG],capture_output=True); print(TAG, adb('install','-r',path).stdout.strip()); adb('logcat','-c')
-    for n,f in [('Kaltstart',cold),('Scrollen',scrolling),('Top+Detail',top_and_back),('Suche',suche),('Speichern',persist),('Anbieter laden',anbieter),('Aktualisieren',refresh)]: step(n,f)
-    o=adb('logcat','-d').stdout; open(f'{out}/{TAG}-logcat.txt','w').write(o)
-    print(f'[{TAG}] Abstürze:', o.count('FATAL EXCEPTION'), 'ANR:', o.count('ANR in app.imdbcheck'),flush=True)
+    subprocess.run(['adb','uninstall',PKG],capture_output=True); print(TAG, adb('install','-r',path).stdout.strip().split()[-1],flush=True)
+def ui_times():
+    o=sh(f'dumpsys gfxinfo {PKG} framestats'); r=[]
+    for blk in o.split('---PROFILEDATA---')[1::2]:
+        ls=blk.strip().splitlines(); h=ls[0].split(',')
+        a,b=h.index('HandleInputStart'),h.index('SyncQueued')
+        for l in ls[1:]:
+            v=l.split(',')
+            if v[0]=='0': r.append((int(v[b])-int(v[a]))/1e6)
+    return r
+def pct(r):
+    r=sorted(r); q=lambda p:round(r[min(len(r)-1,int(len(r)*p))],1)
+    return f'UI-Thread je Bild: n={len(r)} median {q(.5)} p90 {q(.9)} p99 {q(.99)} max {r[-1]:.1f} ms' if r else 'keine'
+def scrolling2():
+    seed(now); start(); time.sleep(6); scroll(6); sh(f'dumpsys gfxinfo {PKG} reset'); r=[]
+    for _ in range(8): scroll(4); r+=ui_times(); sh(f'dumpsys gfxinfo {PKG} reset')
+    return pct(r)
+def refresh2():
+    seed(0); start(); t=time.time(); time.sleep(1); sh(f'dumpsys gfxinfo {PKG} reset'); r=[]
+    while last()==0 and time.time()-t<300: scroll(2); r+=ui_times(); sh(f'dumpsys gfxinfo {PKG} reset')
+    return f'{time.time()-t:.0f}s, '+pct(r)
+def heat():
+    seed(now); start(); time.sleep(4); tap('Top 50',True); time.sleep(12); shot(TAG+'-top'); tap('Breaking Bad',True); time.sleep(12); shot(TAG+'-bb'); print('  ',texts()[:14])
+    sh('input swipe 500 1900 500 700 600'); time.sleep(2)
+    b=[b for t,b in nodes() if t=='Senkrecht']
+    if b: sh(f'input tap 230 {b[0][3]+330}'); time.sleep(1); shot(TAG+'-zelle')
+    if tap('Verlauf',True): time.sleep(1); shot(TAG+'-verlauf'); sh('input tap 500 1500'); time.sleep(1); shot(TAG+'-verlauf-tap')
+    sh('input keyevent 4'); time.sleep(1); sh(f'am force-stop {PKG}'); sh('svc wifi disable; svc data disable'); time.sleep(3)
+    start(); time.sleep(4); tap('Top 50',True); time.sleep(2); tap('Breaking Bad',True); time.sleep(4); shot(TAG+'-offline'); print('  offline',texts()[:30])
+    sh('svc wifi enable; svc data enable'); time.sleep(8); return 'ok'
+def anbieter2():
+    seed(now, full=False)
+    top=json.loads(sh(f'cat {D}/files/top50.json') or '{}'); start(); time.sleep(2); tap('Top 50',True); t=time.time(); log=[]
+    while time.time()-t<100:
+        time.sleep(3)
+        try: n=len(json.loads(sh(f'cat {D}/files/streams.json')))
+        except Exception: n=0
+        log.append((round(time.time()-t),n))
+        if n>=50: break
+    shot(TAG+'-anbieter'); return log
+def liste300():
+    seed(now, full=False); start(); t=time.time(); log=[]
+    while time.time()-t<240:
+        time.sleep(15)
+        try: n=len(json.loads(sh(f'cat {D}/files/streams.json')))
+        except Exception: n=0
+        log.append((round(time.time()-t),n))
+        if n>=N: break
+    return log
+adb('logcat','-c')
+for rnd in range(2):
+    for p in order[::-1]: install(p); step(f'Kaltstart {rnd}',cold)
+for p in order[::-1]:
+    install(p); step('Anbieter Top 50',anbieter2)
+    if TAG=='neu': step('Heatmap/offline',heat); step('Zurück',top_and_back); step('Suche',suche); step('Anbieter 300',liste300)
+    step('Speichern',persist)
+    for k in range(2): step('Scrollen',scrolling2)
+    step('Aktualisieren',refresh2)
+o=adb('logcat','-d').stdout; open(f'{out}/logcat.txt','w').write(o); print('Abstürze', o.count('FATAL EXCEPTION'))
 # Update über die alte Version: Liste bleibt?
 TAG='update'
 subprocess.run(['adb','uninstall',PKG],capture_output=True); adb('install',order[0]); seed(now); start(); time.sleep(4)
